@@ -1,59 +1,65 @@
-# Chatuba Store
+# BGStore (Chatuba Store)
 
 Loja virtual streetwear completa, segura e personalizável focada em estampas de **anime**, **fotorrealismo** e **arte autoral**, construída com **Clean Architecture**, **Clean Code**, **testes unitários em Vitest** e ambiente **Docker rodando no WSL Ubuntu**.
 
-- **Desenvolvedor:** Luis "BG"
+- **Desenvolvedor:** Luis "BG" — [Minibiz.com.br](https://minibiz.com.br)
 
 ---
 
-## Arquitetura & Stack
+## Principais Funcionalidades
 
-- **Frontend & BFF:** Next.js 15 (App Router), React 19, TypeScript (`strict: true`), Tailwind CSS e Shadcn/UI.
-- **Domínio & Aplicação (`src/core/`):** 100% desacoplados de framework/banco (Value Objects imutáveis `Money`, `Email`, `Slug`, `Password`; Use Cases isolados e testados com fakes *in-memory*).
-- **Banco de Dados & Cache:** PostgreSQL 16 + Prisma ORM + Redis 7 (Rate Limiting atômico via Lua Script e motor de risco Anti-Bot).
-- **Segurança:**
-  - Senhas com **Argon2id** (parâmetros OWASP).
+- **Vitrine & Catálogo Streetwear:** Home dinâmica com banners configuráveis, coleções (*Anime*, *Fotorrealismo*, *Arte Autoral*, *Drops Limitados*), filtros por coleção, tamanho (`PP` a `OVERSIZED`), faixa de preço e busca.
+- **Página de Produto em Alta Definição:** galeria com zoom interativo acompanhando o cursor, guia de medidas streetwear, seletor de cores (filtrando fotos por cor) e tamanhos com controle de estoque disponível real (`stockQuantity - reservedQuantity`).
+- **Autenticação & Segurança Avançada:**
+  - Cadastro com confirmação obrigatória de e-mail (`emailVerified: null` bloqueia sessão, área do cliente e checkout).
+  - Tokens criptográficos (`crypto.randomBytes(32)`) persistidos apenas como hash SHA-256, de uso único, expiração curta (1h ativação / 15 min reset) e revogação automática de tokens anteriores.
   - Sessões exclusivas via cookies `HttpOnly`, `Secure`, `SameSite` com prefixos RFC 6265bis (`__Host-` / `__Secure-`) — **zero `localStorage`**.
-  - **Refresh Token Rotation** com detecção de roubo/reuso (revogando toda a `familyId` e registrando `AuditLog`).
-  - Cadastro com confirmação obrigatória de e-mail (`emailVerified: null` bloqueia login, área do cliente e checkout), tokens criptográficos (`crypto.randomBytes(32)`) salvos apenas como hash SHA-256, de uso único, expiração curta (1h ativação / 15 min reset) e revogação automática de tokens anteriores.
-  - **Cloudflare Turnstile** validado no servidor (`action` + `hostname`): obrigatório em cadastro/reenvio/reset e condicional no login (após 3 falhas), cupons (após 3 inválidos) e checkout (em burst/risco).
-  - **CSP dinâmica com `nonce` por requisição**, HSTS, `X-Frame-Options: DENY`, CSRF Guard (`Origin`/`Referer`) e `requireAuth({ checkDatabase: true })`.
-  - **Checkout Zero Trust:** recálculo 100% no servidor, schema `.strict()`, reserva atômica de estoque contra *overselling*/*deadlock*, compensação em falha de gateway e Webhooks do Mercado Pago com **HMAC-SHA256 + `timingSafeEqual` + janela anti-replay de 5 min + Double-Check server-to-server**.
-  - **LGPD:** Banner de consentimento granular persistido em `ConsentLog` com IP pseudonimizado (SHA-256).
-- **Mídia, E-mail, Frete & Pagamentos:** Cloudinary (`f_auto,q_auto:best` + Signed Uploads SHA-1), React Email (SMTP Mailpit no Docker WSL / Resend em produção), Melhor Envio (Correios) e Mercado Pago (Pix, Cartão e Boleto).
+  - **Refresh Token Rotation** com detecção de roubo/reuso (`familyId`) e `AuditLog`.
+  - **Cloudflare Turnstile** validado no servidor (`action` + `hostname`): obrigatório em cadastro/reenvio/reset e condicional no login (após 3 falhas), cupons (após 3 inválidos) e checkout.
+  - Senhas com **Argon2id** (OWASP), **CSP dinâmica com `nonce`**, HSTS, CSRF Guard (`Origin`/`Referer`) e `requireAuth({ checkDatabase: true })`.
+- **Autopreenchimento de Endereço por CEP:** rota BFF server-side `/api/v1/cep/[zipCode]` (ViaCEP com fallback BrasilAPI e proteção anti-SSRF) com preenchimento automático de Rua, Bairro, Cidade e UF + foco automático no campo Número em **Meus Endereços** e **Checkout**.
+- **Carrinho, Frete, Cupons & Checkout Zero Trust:**
+  - Carrinho persistente via cookie `HttpOnly` com merge atômico automático no login.
+  - Cálculo de frete (Melhor Envio / Correios) e validação server-side de cupons.
+  - Checkout recalculando 100% no servidor (schema Zod `.strict()`), reserva atômica de estoque contra *overselling*/*deadlock*, compensação em falha de gateway, Mercado Pago (Pix, Cartão, Boleto) e Webhooks com **HMAC-SHA256 + `timingSafeEqual` + janela anti-replay de 5 min + Double-Check server-to-server**.
+- **Painel Administrativo (`/admin` — `role: ADMIN` + e-mail verificado):**
+  - Dashboard de métricas, gestão de pedidos e código de rastreio, gestão de cupons e personalização de banners da Home.
+  - **Cadastro e edição completa de produtos:** suporte a **múltiplas cores no mesmo anúncio**, grade prática de tamanhos/estoque (`PP` a `OVERSIZED`) por cor, **upload múltiplo de fotos** (seleção em lote / arrastar e soltar, escolha de foto capa e vínculo de foto por cor) com **Signed Upload Cloudinary** em produção e **fallback local seguro com validação de Magic Bytes** em desenvolvimento.
+- **LGPD:** Banner granular de consentimento de cookies persistido em `ConsentLog` com IP pseudonimizado (SHA-256).
 
 ---
 
-## Como Rodar no WSL Ubuntu com Docker
+## Como Rodar Localmente no WSL Ubuntu com Docker
 
-No terminal do **WSL Ubuntu**, acesse a pasta do projeto e execute:
+No terminal do **WSL Ubuntu**, acesse a pasta do projeto e suba os containers:
 
 ```bash
+cd "/mnt/d/_Projects/Chatuba Store/BGStore"
 cp .env.example .env
-docker compose up --build
+docker compose up --build -d
 ```
 
-Em outro terminal do **WSL Ubuntu**, aplique as migrations e popule o banco inicial (usuário admin `Luis "BG"`, coleções streetwear, cupom `BEMVINDO10` e banner hero):
+Aplique as migrations e popule o banco inicial (admin, coleções, cupom `BEMVINDO10` e banner hero):
 
 ```bash
-docker compose exec app npm run db:migrate
+docker compose exec app npx prisma migrate dev
 docker compose exec app npm run db:seed
 ```
 
 ### Serviços Disponíveis Localmente
-- **Loja (Next.js):** `http://localhost:3000`
-- **Painel Admin:** `http://localhost:3000/admin` *(login seed: `admin@chatubastore.com.br` / `Chatuba@Admin2026!`)*
-- **Healthcheck API:** `http://localhost:3000/api/v1/health`
-- **Mailpit (Caixa de entrada local para testar e-mails de verificação e reset):** `http://localhost:8025`
+- **Loja (Next.js):** http://localhost:3000
+- **Painel Admin:** http://localhost:3000/admin *(seed: `admin@chatubastore.com.br` / `Chatuba@Admin2026!`)*
+- **Mailpit (E-mails de verificação e recuperação):** http://localhost:8025
+- **Healthcheck API:** http://localhost:3000/api/v1/health
 - **PostgreSQL 16:** `localhost:5432`
 - **Redis 7:** `localhost:6379`
 
 ---
 
-## Comandos de Qualidade e Testes
+## Qualidade e Testes Unitários
 
 ```bash
-# Testes unitários (22 arquivos / 72 testes)
+# Rodar todos os testes unitários (Vitest) dentro do container
 docker compose exec app npm test
 
 # Relatório de cobertura
@@ -70,8 +76,8 @@ docker compose exec app npm run build
 ## Checklist para Produção
 
 1. Gerar segredos criptográficos únicos (`openssl rand -hex 32`) para `JWT_ACCESS_SECRET`, `CPF_HASH_PEPPER`, `PII_ENCRYPTION_KEY` (64 hex chars) e `INTERNAL_CRON_SECRET`.
-2. Configurar `NODE_ENV=production` e `APP_URL=https://seudominio.com.br` (ativa automaticamente cookies `__Host-`/`__Secure-`, `Secure` e validação de `hostname` no Turnstile).
-3. Apontar `DATABASE_URL` (Neon ou Supabase PostgreSQL), `REDIS_URL` (Upstash Redis), `EMAIL_PROVIDER=resend` + `RESEND_API_KEY`, chaves reais do **Cloudflare Turnstile**, **Cloudinary**, **Mercado Pago** (`MERCADOPAGO_ACCESS_TOKEN` e `MERCADOPAGO_WEBHOOK_SECRET`) e **Melhor Envio**.
-4. Configurar o Webhook do Mercado Pago apontando para `https://seudominio.com.br/api/v1/webhooks/mercadopago`.
-5. Agendar cron a cada 5 minutos chamando `POST https://seudominio.com.br/api/v1/internal/cron/expire-orders` com header `Authorization: Bearer <INTERNAL_CRON_SECRET>` para liberar reservas de Pix/Boleto expirados.
+2. Configurar `NODE_ENV=production` e `APP_URL=https://seudominio.com.br`.
+3. Configurar PostgreSQL gerenciado (Neon/Supabase), Upstash Redis, Resend (`EMAIL_PROVIDER=resend`), Cloudflare Turnstile, Cloudinary, Mercado Pago (`MERCADOPAGO_ACCESS_TOKEN` e `MERCADOPAGO_WEBHOOK_SECRET`) e Melhor Envio.
+4. Registrar o Webhook do Mercado Pago em `https://seudominio.com.br/api/v1/webhooks/mercadopago`.
+5. Agendar cron a cada 5 minutos para `POST https://seudominio.com.br/api/v1/internal/cron/expire-orders` com header `Authorization: Bearer <INTERNAL_CRON_SECRET>`.
 6. Alterar a senha inicial do usuário `ADMIN` após o primeiro deploy.
