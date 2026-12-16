@@ -39,6 +39,7 @@ export function ProductCard({ product }: ProductCardProps) {
             src={product.primaryImageUrl}
             alt={product.primaryImageAlt ?? product.name}
             fill
+            unoptimized={product.primaryImageUrl.startsWith("/api/")}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />

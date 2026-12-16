@@ -150,6 +150,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
               alt={activeImage.altText}
               fill
               priority
+              unoptimized={activeImage.url.startsWith("/api/")}
               sizes="(max-width: 1024px) 100vw, 50vw"
               style={
                 zoomEnabled
@@ -201,6 +202,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                   src={image.url}
                   alt={image.altText}
                   fill
+                  unoptimized={image.url.startsWith("/api/")}
                   sizes="120px"
                   className="object-cover"
                 />

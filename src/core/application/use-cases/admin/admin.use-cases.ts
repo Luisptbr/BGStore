@@ -123,6 +123,18 @@ export class AdminUseCases {
       throw new DomainError("Preço base inválido.", "INVALID_PRICE");
     }
 
+    if (
+      input.basePriceCents !== undefined &&
+      input.compareAtPriceCents !== undefined &&
+      input.compareAtPriceCents !== null &&
+      input.compareAtPriceCents <= input.basePriceCents
+    ) {
+      throw new DomainError(
+        "O preço promocional ('de') deve ser maior que o preço atual de venda.",
+        "INVALID_COMPARE_PRICE",
+      );
+    }
+
     const updated = await this.adminRepo.updateProduct(productId, input);
     if (!updated) {
       throw new DomainError("Produto não encontrado.", "PRODUCT_NOT_FOUND", 404);
@@ -133,7 +145,13 @@ export class AdminUseCases {
       action: "ADMIN_PRODUCT_UPDATED",
       entityType: "Product",
       entityId: productId,
-      metadata: { status: input.status, basePriceCents: input.basePriceCents },
+      metadata: {
+        status: input.status,
+        basePriceCents: input.basePriceCents,
+        updatedVariantsCount: input.variantStockUpdates?.length ?? 0,
+        newVariantsCount: input.newVariants?.length ?? 0,
+        imagesCount: input.images?.length,
+      },
       ipAddress: actor.ipAddress,
     });
   }

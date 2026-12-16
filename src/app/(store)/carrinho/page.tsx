@@ -221,6 +221,7 @@ export default function CarrinhoPage() {
                       src={item.imageUrl}
                       alt={item.productName}
                       fill
+                      unoptimized={item.imageUrl.startsWith("/api/")}
                       sizes="96px"
                       className="object-cover"
                     />

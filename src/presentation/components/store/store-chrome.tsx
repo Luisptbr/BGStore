@@ -1,5 +1,6 @@
-import { ShieldCheck, ShoppingBag, User } from "lucide-react";
+import { ShieldCheck, ShoppingBag } from "lucide-react";
 import Link from "next/link";
+import { HeaderAccountNav } from "@presentation/components/store/header-account-nav";
 
 /**
  * Cabeçalho editorial streetwear da Chatuba Store.
@@ -44,13 +45,7 @@ export function StoreHeader() {
         </nav>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            href="/login"
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-xs font-semibold uppercase tracking-wider text-foreground transition-colors hover:bg-secondary"
-          >
-            <User className="h-4 w-4" />
-            <span className="hidden sm:inline">Conta</span>
-          </Link>
+          <HeaderAccountNav />
 
           <Link
             href="/carrinho"
@@ -112,7 +107,15 @@ export function StoreFooter() {
             </p>
           </div>
           <p className="mt-4 text-xs text-muted-foreground">
-            Desenvolvido por <strong className="text-foreground">Luis &quot;BG&quot;</strong>
+            Desenvolvido por{" "}
+            <a
+              href="https://minibiz.com.br"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-foreground transition-colors hover:text-accent"
+            >
+              Minibiz.com.br
+            </a>
           </p>
         </div>
       </div>
