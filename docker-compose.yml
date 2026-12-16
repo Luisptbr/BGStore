@@ -1,0 +1,95 @@
+# ============================================================================
+# Chatuba Store — Docker Compose para Desenvolvimento no WSL Ubuntu
+# Desenvolvedor: Luis "BG"
+# ============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: chatuba-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chatuba}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chatuba_dev_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-chatuba_store}
+    ports:
+      - "5432:5432"
+    volumes:
+      - chatuba_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chatuba} -d ${POSTGRES_DB:-chatuba_store}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - chatuba-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: chatuba-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - chatuba_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - chatuba-net
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: chatuba-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Interface Web para inspecionar e-mails locais
+    networks:
+      - chatuba-net
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dev
+    container_name: chatuba-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-chatuba}:${POSTGRES_PASSWORD:-chatuba_dev_secret}@postgres:5432/${POSTGRES_DB:-chatuba_store}?schema=public
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      # Isola node_modules e .next Linux dentro do container (evita conflito Windows x WSL)
+      - chatuba_node_modules:/app/node_modules
+      - chatuba_next_cache:/app/.next
+    networks:
+      - chatuba-net
+
+volumes:
+  chatuba_pgdata:
+  chatuba_redisdata:
+  chatuba_node_modules:
+  chatuba_next_cache:
+
+networks:
+  chatuba-net:
+    driver: bridge
