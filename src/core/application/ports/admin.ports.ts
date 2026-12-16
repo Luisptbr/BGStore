@@ -72,13 +72,23 @@ export interface AdminUpdateProductInput {
   status?: "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
   isDrop?: boolean;
   isFeatured?: boolean;
-  variantStockUpdates?: Array<{ variantId: string; stockQuantity: number; priceCents?: number | null }>;
+  variantStockUpdates?: Array<{
+    variantId: string;
+    stockQuantity: number;
+    priceCents?: number | null;
+  }>;
+  newVariants?: AdminVariantInput[];
+  images?: AdminImageInput[];
 }
 
 export interface AdminProductListItem {
   id: string;
   name: string;
   slug: string;
+  description: string;
+  artistName: string | null;
+  fabricComposition: string | null;
+  collectionId: string | null;
   status: "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
   basePriceCents: number;
   compareAtPriceCents: number | null;
@@ -86,11 +96,21 @@ export interface AdminProductListItem {
   isFeatured: boolean;
   collectionName: string | null;
   primaryImageUrl: string | null;
+  images: Array<{
+    id: string;
+    publicId: string;
+    url: string;
+    altText: string;
+    variantColor: string | null;
+    isPrimary: boolean;
+    displayOrder: number;
+  }>;
   variants: Array<{
     id: string;
     sku: string;
     size: ClothingSizeValue;
     colorName: string;
+    colorHex: string;
     stockQuantity: number;
     reservedQuantity: number;
     priceCents: number | null;

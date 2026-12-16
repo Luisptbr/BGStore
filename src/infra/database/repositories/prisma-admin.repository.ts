@@ -60,7 +60,15 @@ export class PrismaAdminRepository implements IAdminRepository {
         collection: { select: { name: true } },
         images: {
           orderBy: [{ isPrimary: "desc" }, { displayOrder: "asc" }],
-          take: 1,
+          select: {
+            id: true,
+            publicId: true,
+            url: true,
+            altText: true,
+            variantColor: true,
+            isPrimary: true,
+            displayOrder: true,
+          },
         },
         variants: {
           orderBy: [{ size: "asc" }, { colorName: "asc" }],
@@ -69,6 +77,7 @@ export class PrismaAdminRepository implements IAdminRepository {
             sku: true,
             size: true,
             colorName: true,
+            colorHex: true,
             stockQuantity: true,
             reservedQuantity: true,
             priceCents: true,
@@ -81,6 +90,10 @@ export class PrismaAdminRepository implements IAdminRepository {
       id: p.id,
       name: p.name,
       slug: p.slug,
+      description: p.description,
+      artistName: p.artistName,
+      fabricComposition: p.fabricComposition,
+      collectionId: p.collectionId,
       status: p.status,
       basePriceCents: p.basePriceCents,
       compareAtPriceCents: p.compareAtPriceCents,
@@ -88,6 +101,7 @@ export class PrismaAdminRepository implements IAdminRepository {
       isFeatured: p.isFeatured,
       collectionName: p.collection?.name ?? null,
       primaryImageUrl: p.images[0]?.url ?? null,
+      images: p.images,
       variants: p.variants,
       createdAt: p.createdAt,
     }));
@@ -182,6 +196,39 @@ export class PrismaAdminRepository implements IAdminRepository {
                 ? { priceCents: variantUpdate.priceCents }
                 : {}),
             },
+          });
+        }
+      }
+
+      if (input.newVariants && input.newVariants.length > 0) {
+        for (const variant of input.newVariants) {
+          await tx.productVariant.create({
+            data: {
+              productId,
+              sku: variant.sku.trim().toUpperCase(),
+              size: variant.size,
+              colorName: variant.colorName,
+              colorHex: variant.colorHex,
+              priceCents: variant.priceCents ?? null,
+              stockQuantity: variant.stockQuantity,
+            },
+          });
+        }
+      }
+
+      if (input.images !== undefined) {
+        await tx.productImage.deleteMany({ where: { productId } });
+        if (input.images.length > 0) {
+          await tx.productImage.createMany({
+            data: input.images.map((img, index) => ({
+              productId,
+              publicId: img.publicId,
+              url: img.url,
+              altText: img.altText,
+              variantColor: img.variantColor ?? null,
+              isPrimary: img.isPrimary ?? index === 0,
+              displayOrder: img.displayOrder ?? index,
+            })),
           });
         }
       }

@@ -7,6 +7,16 @@ import { ALLOWED_UPLOAD_FOLDERS } from "@infra/storage/cloudinary.service";
  * Desenvolvedor: Luis "BG"
  */
 
+const safeImageUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) =>
+      /^https:\/\/.+/.test(value) ||
+      /^\/api\/v1\/uploads\/products\/[a-f0-9-]{36}\.(jpg|png|webp|avif)$/i.test(value),
+    "URL da imagem deve ser HTTPS ou um arquivo enviado pelo painel.",
+  );
+
 export const adminCreateProductSchema = z.object({
   name: z.string().trim().min(2).max(160),
   slug: z.string().trim().max(180).optional(),
@@ -37,7 +47,7 @@ export const adminCreateProductSchema = z.object({
     .array(
       z.object({
         publicId: z.string().trim().min(1).max(255),
-        url: z.string().url(),
+        url: safeImageUrlSchema,
         altText: z.string().trim().min(2).max(200),
         variantColor: z.string().trim().max(60).nullable().optional(),
         isPrimary: z.boolean().optional(),
@@ -65,6 +75,30 @@ export const adminUpdateProductSchema = z.object({
         variantId: z.string().uuid(),
         stockQuantity: z.number().int().min(0).max(100000),
         priceCents: z.number().int().positive().nullable().optional(),
+      }),
+    )
+    .optional(),
+  newVariants: z
+    .array(
+      z.object({
+        sku: z.string().trim().min(3).max(64),
+        size: z.enum(CLOTHING_SIZES),
+        colorName: z.string().trim().min(2).max(60),
+        colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor deve estar em formato #RRGGBB."),
+        priceCents: z.number().int().positive().nullable().optional(),
+        stockQuantity: z.number().int().min(0).max(100000),
+      }),
+    )
+    .optional(),
+  images: z
+    .array(
+      z.object({
+        publicId: z.string().trim().min(1).max(255),
+        url: safeImageUrlSchema,
+        altText: z.string().trim().min(2).max(200),
+        variantColor: z.string().trim().max(60).nullable().optional(),
+        isPrimary: z.boolean().optional(),
+        displayOrder: z.number().int().min(0).optional(),
       }),
     )
     .optional(),
