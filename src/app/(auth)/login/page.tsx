@@ -28,7 +28,8 @@ interface ApiErrorPayload {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = sanitizeRedirectPath(searchParams.get("redirect"), "/minha-conta/pedidos");
+  const explicitRedirect = searchParams.get("redirect");
+  const redirectTo = sanitizeRedirectPath(explicitRedirect, "/minha-conta/pedidos");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -62,7 +63,10 @@ function LoginForm() {
       });
 
       if (response.ok) {
-        router.push(redirectTo);
+        const payload = (await response.json()) as { user?: { role?: "CUSTOMER" | "ADMIN" } };
+        const destination =
+          !explicitRedirect && payload.user?.role === "ADMIN" ? "/admin" : redirectTo;
+        router.push(destination);
         router.refresh();
         return;
       }
