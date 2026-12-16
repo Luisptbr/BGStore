@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Copy, CreditCard, Lock, MapPin, QrCode, Receipt } from "lucide-react";
+import { CheckCircle2, Copy, CreditCard, Loader2, Lock, MapPin, QrCode, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -18,6 +18,7 @@ import { Button } from "@presentation/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@presentation/components/ui/card";
 import { Input } from "@presentation/components/ui/input";
 import { Label } from "@presentation/components/ui/label";
+import { formatZipMask, useCepLookup } from "@presentation/hooks/use-cep-lookup";
 
 function CheckoutContent() {
   const searchParams = useSearchParams();
@@ -54,6 +55,7 @@ function CheckoutContent() {
   const [copiedPix, setCopiedPix] = useState(false);
 
   // Campos de novo endereço
+  const { searchingCep, cepError, lookupCep } = useCepLookup();
   const [newAddress, setNewAddress] = useState({
     label: "Casa",
     recipient: "",
@@ -65,6 +67,21 @@ function CheckoutContent() {
     city: "",
     state: "",
   });
+
+  function handleCheckoutZipChange(rawValue: string) {
+    const masked = formatZipMask(rawValue);
+    setNewAddress((prev) => ({ ...prev, zipCode: masked }));
+
+    void lookupCep(masked, (resolved) => {
+      setNewAddress((prev) => ({
+        ...prev,
+        street: resolved.street || prev.street,
+        neighborhood: resolved.neighborhood || prev.neighborhood,
+        city: resolved.city,
+        state: resolved.state,
+      }));
+    });
+  }
 
   const loadInitialData = useCallback(async () => {
     setLoading(true);
@@ -371,14 +388,24 @@ function CheckoutContent() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label>CEP</Label>
+                    <div className="flex items-center justify-between">
+                      <Label>CEP</Label>
+                      {searchingCep && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-accent">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Buscando...
+                        </span>
+                      )}
+                    </div>
                     <Input
                       required
+                      inputMode="numeric"
                       maxLength={9}
                       placeholder="01001-000"
                       value={newAddress.zipCode}
-                      onChange={(e) => setNewAddress({ ...newAddress, zipCode: e.target.value })}
+                      onChange={(e) => handleCheckoutZipChange(e.target.value)}
                     />
+                    {cepError && <p className="text-[11px] text-destructive">{cepError}</p>}
                   </div>
                   <div className="space-y-1">
                     <Label>Rua / Avenida</Label>

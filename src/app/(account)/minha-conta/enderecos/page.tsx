@@ -1,7 +1,7 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { AddressRecord } from "@core/application/ports/checkout.ports";
 import { Alert } from "@presentation/components/ui/alert";
 import { Badge } from "@presentation/components/ui/badge";
@@ -9,11 +9,15 @@ import { Button } from "@presentation/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@presentation/components/ui/card";
 import { Input } from "@presentation/components/ui/input";
 import { Label } from "@presentation/components/ui/label";
+import { formatZipMask, useCepLookup } from "@presentation/hooks/use-cep-lookup";
 
 export default function MeusEnderecosPage() {
   const [addresses, setAddresses] = useState<AddressRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const numberInputRef = useRef<HTMLInputElement | null>(null);
+  const { searchingCep, cepError, lookupCep } = useCepLookup();
+
   const [form, setForm] = useState({
     label: "Casa",
     recipient: "",
@@ -43,6 +47,22 @@ export default function MeusEnderecosPage() {
   useEffect(() => {
     void loadAddresses();
   }, [loadAddresses]);
+
+  function handleZipChange(rawValue: string) {
+    const masked = formatZipMask(rawValue);
+    setForm((prev) => ({ ...prev, zipCode: masked }));
+
+    void lookupCep(masked, (resolved) => {
+      setForm((prev) => ({
+        ...prev,
+        street: resolved.street || prev.street,
+        neighborhood: resolved.neighborhood || prev.neighborhood,
+        city: resolved.city,
+        state: resolved.state,
+      }));
+      setTimeout(() => numberInputRef.current?.focus(), 0);
+    });
+  }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,14 +173,25 @@ export default function MeusEnderecosPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label>CEP</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="addr-cep">CEP</Label>
+                {searchingCep && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-accent">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Buscando endereço...
+                  </span>
+                )}
+              </div>
               <Input
+                id="addr-cep"
                 required
+                inputMode="numeric"
                 maxLength={9}
-                placeholder="01001-000"
+                placeholder="00000-000"
                 value={form.zipCode}
-                onChange={(e) => setForm({ ...form, zipCode: e.target.value })}
+                onChange={(e) => handleZipChange(e.target.value)}
               />
+              {cepError && <p className="text-[11px] text-destructive">{cepError}</p>}
             </div>
             <div className="space-y-1">
               <Label>Rua / Avenida</Label>
@@ -168,14 +199,19 @@ export default function MeusEnderecosPage() {
                 required
                 value={form.street}
                 onChange={(e) => setForm({ ...form, street: e.target.value })}
+                placeholder="Preenchido automaticamente pelo CEP"
               />
             </div>
             <div className="space-y-1">
-              <Label>Número</Label>
-              <Input
+              <Label htmlFor="addr-number">Número</Label>
+              <input
+                ref={numberInputRef}
+                id="addr-number"
                 required
                 value={form.number}
                 onChange={(e) => setForm({ ...form, number: e.target.value })}
+                placeholder="Ex: 123"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
             <div className="space-y-1">
@@ -183,6 +219,7 @@ export default function MeusEnderecosPage() {
               <Input
                 value={form.complement}
                 onChange={(e) => setForm({ ...form, complement: e.target.value })}
+                placeholder="Apto, bloco, referência (opcional)"
               />
             </div>
             <div className="space-y-1">
@@ -191,6 +228,7 @@ export default function MeusEnderecosPage() {
                 required
                 value={form.neighborhood}
                 onChange={(e) => setForm({ ...form, neighborhood: e.target.value })}
+                placeholder="Preenchido automaticamente"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -200,6 +238,7 @@ export default function MeusEnderecosPage() {
                   required
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
+                  placeholder="Preenchido automaticamente"
                 />
               </div>
               <div className="space-y-1">
@@ -209,11 +248,14 @@ export default function MeusEnderecosPage() {
                   maxLength={2}
                   value={form.state}
                   onChange={(e) => setForm({ ...form, state: e.target.value.toUpperCase() })}
+                  placeholder="SP"
                 />
               </div>
             </div>
             <div className="sm:col-span-2">
-              <Button type="submit">Cadastrar endereço</Button>
+              <Button type="submit" disabled={searchingCep}>
+                Cadastrar endereço
+              </Button>
             </div>
           </form>
         </CardContent>
