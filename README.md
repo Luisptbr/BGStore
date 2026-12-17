@@ -8,7 +8,7 @@ Loja virtual streetwear completa, segura e personalizável focada em estampas de
 
 ## Principais Funcionalidades
 
-- **Vitrine & Catálogo Streetwear:** Home dinâmica com banners configuráveis, coleções (*Anime*, *Fotorrealismo*, *Arte Autoral*, *Drops Limitados*), filtros por coleção, tamanho (`PP` a `OVERSIZED`), faixa de preço e busca.
+- **Vitrine & Identidade Visual Streetwear:** Home dinâmica com banners configuráveis, logo oficial e favicon, coleções (*Anime*, *Fotorrealismo*, *Arte Autoral*, *Drops Limitados*), efeito de fundo animado em Canvas 2D (fuligens em brasa com suporte a `prefers-reduced-motion` e pausa automática em abas ocultas), filtros por coleção, tamanho (`PP` a `OVERSIZED`), faixa de preço e busca.
 - **Página de Produto em Alta Definição:** galeria com zoom interativo acompanhando o cursor, guia de medidas streetwear, seletor de cores (filtrando fotos por cor) e tamanhos com controle de estoque disponível real (`stockQuantity - reservedQuantity`).
 - **Autenticação & Segurança Avançada:**
   - Cadastro com confirmação obrigatória de e-mail (`emailVerified: null` bloqueia sessão, área do cliente e checkout).
@@ -20,11 +20,13 @@ Loja virtual streetwear completa, segura e personalizável focada em estampas de
 - **Autopreenchimento de Endereço por CEP:** rota BFF server-side `/api/v1/cep/[zipCode]` (ViaCEP com fallback BrasilAPI e proteção anti-SSRF) com preenchimento automático de Rua, Bairro, Cidade e UF + foco automático no campo Número em **Meus Endereços** e **Checkout**.
 - **Carrinho, Frete, Cupons & Checkout Zero Trust:**
   - Carrinho persistente via cookie `HttpOnly` com merge atômico automático no login.
-  - Cálculo de frete (Melhor Envio / Correios) e validação server-side de cupons.
+  - Cálculo de frete (Melhor Envio / Correios) baseado no peso e dimensões logísticas cadastradas no produto e validação server-side de cupons.
   - Checkout recalculando 100% no servidor (schema Zod `.strict()`), reserva atômica de estoque contra *overselling*/*deadlock*, compensação em falha de gateway, Mercado Pago (Pix, Cartão, Boleto) e Webhooks com **HMAC-SHA256 + `timingSafeEqual` + janela anti-replay de 5 min + Double-Check server-to-server**.
 - **Painel Administrativo (`/admin` — `role: ADMIN` + e-mail verificado):**
-  - Dashboard de métricas, gestão de pedidos e código de rastreio, gestão de cupons e personalização de banners da Home.
-  - **Cadastro e edição completa de produtos:** suporte a **múltiplas cores no mesmo anúncio**, grade prática de tamanhos/estoque (`PP` a `OVERSIZED`) por cor, **upload múltiplo de fotos** (seleção em lote / arrastar e soltar, escolha de foto capa e vínculo de foto por cor) com **Signed Upload Cloudinary** em produção e **fallback local seguro com validação de Magic Bytes** em desenvolvimento.
+  - Dashboard de métricas, gestão de pedidos com código de rastreio e gestão de cupons.
+  - **Gestão de Vitrine & Banners (`/admin/vitrine`):** cadastro, ativação/desativação e exclusão de banners com **upload direto pelo painel** (redimensionamento automático para **1920x900px WebP HD** via `sharp`) ou URL HTTPS segura, com prévia instantânea.
+  - **Cadastro e edição completa de produtos (`/admin/produtos`):** suporte a **múltiplas cores no mesmo anúncio**, grade prática de tamanhos/estoque (`PP` a `OVERSIZED`) por cor, **até 5 fotos por cor** com redimensionamento automático para **1200x1500px (4:5) WebP HD** (via `sharp` localmente ou Cloudinary assinado em produção), validação de Magic Bytes e **campos logísticos opcionais exclusivos do Admin** (peso unitário do pacote em gramas e dimensões da caixa, ocultos da área pública e usados no cálculo de frete).
+- **Renderização Segura de Imagens (`StoreImage`):** usa `next/image` restrito ao Cloudinary e assets locais (evitando SSRF em `/_next/image`), com suporte seguro e fallback limpo para uploads locais WebP (`/api/v1/uploads/...`) e URLs HTTPS externas cadastradas pelo painel.
 - **LGPD:** Banner granular de consentimento de cookies persistido em `ConsentLog` com IP pseudonimizado (SHA-256).
 
 ---
@@ -51,7 +53,7 @@ docker compose exec app npm run db:seed
 - **Painel Admin:** http://localhost:3000/admin *(seed: `admin@chatubastore.com.br` / `Chatuba@Admin2026!`)*
 - **Mailpit (E-mails de verificação e recuperação):** http://localhost:8025
 - **Healthcheck API:** http://localhost:3000/api/v1/health
-- **PostgreSQL 16:** `localhost:5432`
+- **PostgreSQL 16:** `localhost:5439` no host (configurável via `POSTGRES_PORT` no `.env` para evitar conflito com instâncias locais na `5432`; internamente no Docker permanece `postgres:5432`)
 - **Redis 7:** `localhost:6379`
 
 ---
