@@ -13,7 +13,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chatuba_dev_secret}
       POSTGRES_DB: ${POSTGRES_DB:-chatuba_store}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5439}:5432"
     volumes:
       - chatuba_pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro

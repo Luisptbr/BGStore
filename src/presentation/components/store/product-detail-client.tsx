@@ -1,7 +1,6 @@
 "use client";
 
 import { Check, Ruler, ShoppingBag, ZoomIn, ZoomOut } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, type MouseEvent } from "react";
 import type { ProductDetail } from "@core/application/ports/catalog.ports";
@@ -9,6 +8,8 @@ import { Money } from "@core/domain/value-objects/money";
 import { Alert } from "@presentation/components/ui/alert";
 import { Badge } from "@presentation/components/ui/badge";
 import { Button } from "@presentation/components/ui/button";
+import { StoreImage } from "@presentation/components/ui/store-image";
+import { isSafeRenderableImageUrl } from "@presentation/lib/image-url";
 
 interface ProductDetailClientProps {
   product: ProductDetail;
@@ -144,13 +145,12 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
           onClick={() => setZoomEnabled((prev) => !prev)}
           className="relative aspect-[4/5] w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-zinc-950"
         >
-          {activeImage ? (
-            <Image
+          {activeImage && isSafeRenderableImageUrl(activeImage.url) ? (
+            <StoreImage
               src={activeImage.url}
               alt={activeImage.altText}
               fill
               priority
-              unoptimized={activeImage.url.startsWith("/api/")}
               sizes="(max-width: 1024px) 100vw, 50vw"
               style={
                 zoomEnabled
@@ -198,14 +198,15 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                     : "border-border opacity-75 hover:opacity-100"
                 }`}
               >
-                <Image
-                  src={image.url}
-                  alt={image.altText}
-                  fill
-                  unoptimized={image.url.startsWith("/api/")}
-                  sizes="120px"
-                  className="object-cover"
-                />
+                {isSafeRenderableImageUrl(image.url) && (
+                  <StoreImage
+                    src={image.url}
+                    alt={image.altText}
+                    fill
+                    sizes="120px"
+                    className="object-cover"
+                  />
+                )}
               </button>
             ))}
           </div>

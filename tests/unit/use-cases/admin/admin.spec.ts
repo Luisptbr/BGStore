@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdminActor, IAdminRepository } from "@core/application/ports/admin.ports";
-import { AdminUseCases, assertAdminActor } from "@core/application/use-cases/admin/admin.use-cases";
+import {
+  AdminUseCases,
+  assertAdminActor,
+  assertMaxImagesPerColor,
+} from "@core/application/use-cases/admin/admin.use-cases";
 import { EmailNotVerifiedError, ForbiddenError } from "@core/domain/errors/auth-errors";
 import { DomainError } from "@core/domain/errors/domain-error";
 import { InMemoryAuditLogRepository } from "@tests/fakes/auth.fakes";
@@ -152,5 +156,30 @@ describe("Painel Administrativo — RBAC, Validações e AuditLog", () => {
       }),
     );
     expect(audit.entries.some((e) => e.action === "ADMIN_ORDER_STATUS_UPDATED")).toBe(true);
+  });
+
+  it("deve permitir até 5 fotos por cor (ex: 3 cores x 5 fotos = 15) e bloquear 6ª foto na mesma cor", () => {
+    const validImages = ["Preto", "Off-White", "Vermelho"].flatMap((color) =>
+      Array.from({ length: 5 }, (_, idx) => ({
+        publicId: `${color}-${idx}`,
+        url: `https://res.cloudinary.com/demo/image/upload/${color}-${idx}.webp`,
+        altText: `Foto ${color} ${idx}`,
+        variantColor: color,
+      })),
+    );
+
+    expect(() => assertMaxImagesPerColor(validImages)).not.toThrow();
+
+    const sixInSameColor = [
+      ...validImages,
+      {
+        publicId: "preto-6",
+        url: "https://res.cloudinary.com/demo/image/upload/preto-6.webp",
+        altText: "Foto extra",
+        variantColor: "preto",
+      },
+    ];
+
+    expect(() => assertMaxImagesPerColor(sixInSameColor)).toThrow(DomainError);
   });
 });

@@ -59,7 +59,6 @@ export interface CatalogProductSummary {
 export interface ProductDetail extends CatalogProductSummary {
   description: string;
   fabricComposition: string | null;
-  weightGrams: number;
   sizeGuide: SizeGuideRow[];
   images: ProductImageDetail[];
   variants: ProductVariantDetail[];

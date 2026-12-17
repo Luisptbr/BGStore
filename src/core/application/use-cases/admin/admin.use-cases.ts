@@ -1,15 +1,17 @@
-import type {
-  AdminActor,
-  AdminBannerInput,
-  AdminBannerItem,
-  AdminCouponListItem,
-  AdminCreateCouponInput,
-  AdminCreateProductInput,
-  AdminDashboardMetrics,
-  AdminOrderListItem,
-  AdminProductListItem,
-  AdminUpdateProductInput,
-  IAdminRepository,
+import {
+  MAX_IMAGES_PER_COLOR,
+  type AdminActor,
+  type AdminBannerInput,
+  type AdminBannerItem,
+  type AdminCouponListItem,
+  type AdminCreateCouponInput,
+  type AdminCreateProductInput,
+  type AdminDashboardMetrics,
+  type AdminImageInput,
+  type AdminOrderListItem,
+  type AdminProductListItem,
+  type AdminUpdateProductInput,
+  type IAdminRepository,
 } from "@core/application/ports/admin.ports";
 import type { IAuditLogRepository } from "@core/application/ports/auth.ports";
 import type { OrderStatusValue } from "@core/application/ports/checkout.ports";
@@ -29,6 +31,34 @@ export function assertAdminActor(actor: AdminActor): void {
 
   if (actor.role !== "ADMIN") {
     throw new ForbiddenError("Acesso restrito a administradores da Chatuba Store.");
+  }
+}
+
+/**
+ * Garante o limite máximo de 5 fotos por cor (ou gerais) no mesmo produto.
+ */
+export function assertMaxImagesPerColor(
+  images: AdminImageInput[],
+  maxPerColor = MAX_IMAGES_PER_COLOR,
+): void {
+  const counts = new Map<string, { label: string; count: number }>();
+
+  for (const image of images) {
+    const cleanColor = image.variantColor?.trim() || "";
+    const key = cleanColor ? cleanColor.toLowerCase() : "__geral__";
+    const label = cleanColor || "Gerais";
+    const current = counts.get(key) ?? { label, count: 0 };
+    current.count += 1;
+
+    if (current.count > maxPerColor) {
+      throw new DomainError(
+        `Limite máximo de ${maxPerColor} fotos por cor excedido para "${current.label}".`,
+        "MAX_IMAGES_PER_COLOR_EXCEEDED",
+        400,
+      );
+    }
+
+    counts.set(key, current);
   }
 }
 
@@ -97,6 +127,8 @@ export class AdminUseCases {
       );
     }
 
+    assertMaxImagesPerColor(input.images);
+
     const slug = input.slug ? Slug.create(input.slug).value : Slug.fromText(input.name).value;
     const created = await this.adminRepo.createProduct({ ...input, slug });
 
@@ -133,6 +165,10 @@ export class AdminUseCases {
         "O preço promocional ('de') deve ser maior que o preço atual de venda.",
         "INVALID_COMPARE_PRICE",
       );
+    }
+
+    if (input.images !== undefined) {
+      assertMaxImagesPerColor(input.images);
     }
 
     const updated = await this.adminRepo.updateProduct(productId, input);

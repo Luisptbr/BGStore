@@ -1,8 +1,9 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { CatalogProductSummary } from "@core/application/ports/catalog.ports";
 import { Money } from "@core/domain/value-objects/money";
 import { Badge } from "@presentation/components/ui/badge";
+import { StoreImage } from "@presentation/components/ui/store-image";
+import { isSafeRenderableImageUrl } from "@presentation/lib/image-url";
 
 interface ProductCardProps {
   product: CatalogProductSummary;
@@ -31,15 +32,14 @@ export function ProductCard({ product }: ProductCardProps) {
   return (
     <Link
       href={`/produto/${product.slug}`}
-      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-accent/60"
+      className="group flex flex-col overflow-hidden rounded-xl border border-border/80 bg-card/85 backdrop-blur-sm transition-all hover:border-accent/60 hover:shadow-[0_0_24px_-10px_rgba(225,29,72,0.5)]"
     >
       <div className="relative aspect-[4/5] w-full overflow-hidden bg-zinc-950">
-        {product.primaryImageUrl ? (
-          <Image
+        {isSafeRenderableImageUrl(product.primaryImageUrl) ? (
+          <StoreImage
             src={product.primaryImageUrl}
             alt={product.primaryImageAlt ?? product.name}
             fill
-            unoptimized={product.primaryImageUrl.startsWith("/api/")}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />

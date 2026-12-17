@@ -13,7 +13,8 @@ const safeImageUrlSchema = z
   .refine(
     (value) =>
       /^https:\/\/.+/.test(value) ||
-      /^\/api\/v1\/uploads\/products\/[a-f0-9-]{36}\.(jpg|png|webp|avif)$/i.test(value),
+      /^\/api\/v1\/uploads\/(products|banners)\/[a-f0-9-]{36}\.(jpg|png|webp|avif)$/i.test(value) ||
+      /^\/brand\/[a-z0-9-]+\.(jpg|png|webp|avif)$/i.test(value),
     "URL da imagem deve ser HTTPS ou um arquivo enviado pelo painel.",
   );
 
@@ -27,7 +28,10 @@ export const adminCreateProductSchema = z.object({
   collectionId: z.string().uuid().nullable().optional(),
   basePriceCents: z.number().int().positive(),
   compareAtPriceCents: z.number().int().positive().nullable().optional(),
-  weightGrams: z.number().int().min(50).max(10000).optional(),
+  weightGrams: z.number().int().min(50).max(30000).optional(),
+  widthCm: z.number().int().min(5).max(100).optional(),
+  heightCm: z.number().int().min(1).max(100).optional(),
+  lengthCm: z.number().int().min(5).max(100).optional(),
   status: z.enum(["DRAFT", "ACTIVE", "PAUSED"]).optional(),
   isDrop: z.boolean().optional(),
   isFeatured: z.boolean().optional(),
@@ -66,6 +70,10 @@ export const adminUpdateProductSchema = z.object({
   collectionId: z.string().uuid().nullable().optional(),
   basePriceCents: z.number().int().positive().optional(),
   compareAtPriceCents: z.number().int().positive().nullable().optional(),
+  weightGrams: z.number().int().min(50).max(30000).optional(),
+  widthCm: z.number().int().min(5).max(100).optional(),
+  heightCm: z.number().int().min(1).max(100).optional(),
+  lengthCm: z.number().int().min(5).max(100).optional(),
   status: z.enum(["DRAFT", "ACTIVE", "PAUSED", "ARCHIVED"]).optional(),
   isDrop: z.boolean().optional(),
   isFeatured: z.boolean().optional(),
@@ -133,9 +141,9 @@ export const adminCreateBannerSchema = z.object({
   subtitle: z.string().trim().max(260).nullable().optional(),
   ctaLabel: z.string().trim().max(60).nullable().optional(),
   ctaUrl: z.string().trim().max(255).nullable().optional(),
-  imageUrl: z.string().url(),
+  imageUrl: safeImageUrlSchema,
   imagePublicId: z.string().trim().min(1).max(255),
-  mobileImageUrl: z.string().url().nullable().optional(),
+  mobileImageUrl: safeImageUrlSchema.nullable().optional(),
   isActive: z.boolean().optional(),
   displayOrder: z.number().int().min(0).optional(),
 });

@@ -28,7 +28,7 @@ function buildContentSecurityPolicy(nonce: string, isProduction: boolean): strin
     "default-src 'self'",
     `script-src ${scriptSrc.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://res.cloudinary.com",
+    "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "connect-src 'self' https://challenges.cloudflare.com https://api.mercadopago.com https://api.cloudinary.com",
     "frame-src https://challenges.cloudflare.com https://www.mercadopago.com.br",
