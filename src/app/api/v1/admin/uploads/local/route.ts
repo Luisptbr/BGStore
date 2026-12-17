@@ -7,28 +7,34 @@ import { createAdminServices } from "@infra/factories/admin.factory";
 import { requireAuth } from "@infra/security/auth-guard";
 import { assertSameOriginCsrf } from "@infra/security/csrf-guard";
 import { handleApiError } from "@infra/security/request-meta";
+import { MAX_IMAGE_UPLOAD_BYTES } from "@infra/storage/image-magic-bytes";
 import {
-  detectSafeImageFormat,
-  MAX_IMAGE_UPLOAD_BYTES,
-} from "@infra/storage/image-magic-bytes";
+  normalizeBannerImage,
+  normalizeProductImage,
+} from "@infra/storage/image-normalizer.service";
 
-const UPLOAD_ROOT_DIR = path.join(process.cwd(), "public", "uploads", "products");
-const MAX_FILES_PER_REQUEST = 10;
+const UPLOAD_BASE_DIR = path.join(process.cwd(), "public", "uploads");
+const MAX_FILES_PER_REQUEST = 5;
 
 export interface UploadedImageItem {
   publicId: string;
   url: string;
   originalName: string;
   mimeType: string;
+  width: number;
+  height: number;
   sizeBytes: number;
 }
 
 /**
- * Upload múltiplo de imagens para ambiente local/Docker (fallback quando Cloudinary não configurado).
+ * Upload múltiplo de imagens para ambiente local/Docker com padronização automática WebP HD:
+ *  - target="products" (padrão): 1200x1500px (4:5)
+ *  - target="banners": 1920x900px (widescreen)
+ *
  * Segurança:
  *  - Exige ADMIN + emailVerified no banco + CSRF Same-Origin
- *  - Valida Magic Bytes reais (aceita apenas JPG, PNG, WebP e AVIF; bloqueia SVG/scripts)
- *  - Limita tamanho (8 MB/arquivo) e gera nomes UUID seguros (anti path-traversal)
+ *  - Valida Magic Bytes reais + limite de pixels anti-decompression-bomb
+ *  - Remove metadados EXIF/GPS
  * Desenvolvedor: Luis "BG"
  */
 export async function POST(request: NextRequest) {
@@ -42,6 +48,7 @@ export async function POST(request: NextRequest) {
     });
 
     const formData = await request.formData();
+    const target = formData.get("target") === "banners" ? "banners" : "products";
     const rawFiles = formData.getAll("files");
     const files = rawFiles.filter((entry): entry is File => entry instanceof File);
 
@@ -57,7 +64,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await fs.mkdir(UPLOAD_ROOT_DIR, { recursive: true });
+    const destinationDir = path.join(UPLOAD_BASE_DIR, target);
+    await fs.mkdir(destinationDir, { recursive: true });
 
     const uploaded: UploadedImageItem[] = [];
 
@@ -71,29 +79,26 @@ export async function POST(request: NextRequest) {
       }
 
       const arrayBuffer = await file.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      const detected = detectSafeImageFormat(buffer);
-
-      if (!detected) {
-        throw new DomainError(
-          `Arquivo "${file.name}" não é uma imagem válida (aceito: JPG, PNG, WebP ou AVIF).`,
-          "INVALID_IMAGE_FORMAT",
-          400,
-        );
-      }
+      const rawBuffer = Buffer.from(arrayBuffer);
+      const normalized =
+        target === "banners"
+          ? await normalizeBannerImage(rawBuffer)
+          : await normalizeProductImage(rawBuffer);
 
       const fileId = crypto.randomUUID();
-      const safeFileName = `${fileId}.${detected.extension}`;
-      const destinationPath = path.join(UPLOAD_ROOT_DIR, safeFileName);
+      const safeFileName = `${fileId}.${normalized.extension}`;
+      const destinationPath = path.join(destinationDir, safeFileName);
 
-      await fs.writeFile(destinationPath, buffer);
+      await fs.writeFile(destinationPath, normalized.buffer);
 
       uploaded.push({
-        publicId: `local/products/${safeFileName}`,
-        url: `/api/v1/uploads/products/${safeFileName}`,
+        publicId: `local/${target}/${safeFileName}`,
+        url: `/api/v1/uploads/${target}/${safeFileName}`,
         originalName: file.name,
-        mimeType: detected.mimeType,
-        sizeBytes: buffer.length,
+        mimeType: normalized.mimeType,
+        width: normalized.width,
+        height: normalized.height,
+        sizeBytes: normalized.buffer.length,
       });
     }
 

@@ -28,6 +28,8 @@ export interface CloudinarySignedUploadParams {
 
 export interface CloudinaryImageTransformOptions {
   width?: number;
+  height?: number;
+  padToStandardRatio?: boolean;
   quality?: "auto" | "auto:best" | "auto:good";
 }
 
@@ -118,11 +120,20 @@ export function buildOptimizedCloudinaryUrl(
       return rawUrl;
     }
 
-    const transforms = [
-      "f_auto",
-      `q_${options.quality ?? "auto:best"}`,
-      ...(options.width ? [`w_${options.width}`, "c_limit"] : []),
-    ].join(",");
+    const transforms = options.padToStandardRatio
+      ? [
+          "f_auto",
+          `q_${options.quality ?? "auto:best"}`,
+          `w_${options.width ?? 1200}`,
+          `h_${options.height ?? 1500}`,
+          "c_pad",
+          "b_rgb:09090b",
+        ].join(",")
+      : [
+          "f_auto",
+          `q_${options.quality ?? "auto:best"}`,
+          ...(options.width ? [`w_${options.width}`, "c_limit"] : []),
+        ].join(",");
 
     const prefix = parsed.pathname.slice(0, markerIndex + uploadMarker.length);
     const suffix = parsed.pathname.slice(markerIndex + uploadMarker.length);
