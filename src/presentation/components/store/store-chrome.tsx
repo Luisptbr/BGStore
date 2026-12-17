@@ -1,23 +1,34 @@
 import { ShieldCheck, ShoppingBag } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { HeaderAccountNav } from "@presentation/components/store/header-account-nav";
 
 /**
- * Cabeçalho editorial streetwear da Chatuba Store.
+ * Cabeçalho e rodapé editorial streetwear da Chatuba Store.
  * Desenvolvedor: Luis "BG"
  */
 export function StoreHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur-md">
-      <div className="bg-accent px-4 py-1.5 text-center text-[11px] font-bold uppercase tracking-[0.2em] text-accent-foreground">
+    <header className="sticky top-0 z-40 border-b border-accent/20 bg-background/75 backdrop-blur-md">
+      <div className="bg-gradient-to-r from-red-950 via-accent to-red-950 px-4 py-1.5 text-center text-[11px] font-bold uppercase tracking-[0.2em] text-accent-foreground">
         Drop 01 Disponível • Estampas Autorais em Algodão 240g/m² • Cupom BEMVINDO10
       </div>
 
-      <div className="container flex h-16 items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="text-lg font-black uppercase tracking-[0.16em] text-foreground sm:text-xl">
-            Chatuba <span className="text-accent">Store</span>
-          </span>
+      <div className="container flex h-16 items-center justify-between gap-4 sm:h-[72px]">
+        <Link
+          href="/"
+          aria-label="Chatuba Store — Página Inicial"
+          className="group flex items-center gap-2 focus:outline-none"
+        >
+          <Image
+            src="/brand/chatuba-logo-header.webp"
+            alt="Chatuba Store — Streetwear • Authorial Art"
+            width={160}
+            height={78}
+            priority
+            className="h-11 w-auto object-contain mix-blend-lighten transition-transform duration-200 group-hover:scale-[1.03] sm:h-12"
+          />
+          <span className="sr-only">Chatuba Store</span>
         </Link>
 
         <nav
@@ -50,7 +61,7 @@ export function StoreHeader() {
           <Link
             href="/carrinho"
             aria-label="Abrir carrinho"
-            className="inline-flex h-9 items-center gap-2 rounded-md bg-secondary px-3 text-xs font-semibold uppercase tracking-wider text-foreground transition-colors hover:bg-secondary/80"
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-border/80 bg-secondary/80 px-3 text-xs font-semibold uppercase tracking-wider text-foreground transition-colors hover:border-accent/50 hover:bg-secondary"
           >
             <ShoppingBag className="h-4 w-4" />
             <span className="hidden sm:inline">Sacola</span>
@@ -63,12 +74,18 @@ export function StoreHeader() {
 
 export function StoreFooter() {
   return (
-    <footer className="border-t border-border bg-card/60">
+    <footer className="relative z-10 border-t border-accent/20 bg-zinc-950/75 backdrop-blur-md">
       <div className="container grid gap-8 py-12 md:grid-cols-3">
         <div>
-          <p className="text-base font-black uppercase tracking-[0.18em]">
-            Chatuba <span className="text-accent">Store</span>
-          </p>
+          <Link href="/" aria-label="Chatuba Store — Página Inicial" className="inline-block">
+            <Image
+              src="/brand/chatuba-logo.webp"
+              alt="Chatuba Store — Streetwear • Authorial Art"
+              width={220}
+              height={120}
+              className="h-16 w-auto object-contain mix-blend-lighten"
+            />
+          </Link>
           <p className="mt-3 text-sm text-muted-foreground">
             Streetwear autoral de alta definição: anime, fotorrealismo e drops limitados com
             acabamento premium.

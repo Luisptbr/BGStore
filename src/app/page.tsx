@@ -1,10 +1,11 @@
 import { ArrowRight, Flame, ShieldCheck, Sparkles } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import type { StorefrontHomeData } from "@core/application/use-cases/catalog/catalog.use-cases";
 import { createCatalogUseCases } from "@infra/factories/catalog.factory";
 import { ProductCard } from "@presentation/components/store/product-card";
 import { Badge } from "@presentation/components/ui/badge";
+import { StoreImage } from "@presentation/components/ui/store-image";
+import { isSafeRenderableImageUrl } from "@presentation/lib/image-url";
 
 export const dynamic = "force-dynamic";
 
@@ -36,9 +37,9 @@ export default async function HomePage() {
   return (
     <main>
       {/* Hero Editorial Streetwear */}
-      <section className="relative overflow-hidden border-b border-border bg-zinc-950">
-        {data.heroBanner?.imageUrl && (
-          <Image
+      <section className="relative overflow-hidden border-b border-accent/20 bg-zinc-950/60">
+        {isSafeRenderableImageUrl(data.heroBanner?.imageUrl) && (
+          <StoreImage
             src={data.heroBanner.imageUrl}
             alt={heroTitle}
             fill
@@ -47,6 +48,10 @@ export default async function HomePage() {
             className="object-cover opacity-35"
           />
         )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/90 via-background/25 to-transparent"
+        />
         <div className="relative container flex min-h-[70vh] flex-col justify-center py-20">
           <Badge className="w-fit">Tiragem Limitada • Alta Definição</Badge>
           <h1 className="mt-5 max-w-3xl text-4xl font-black uppercase leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
@@ -127,10 +132,10 @@ export default async function HomePage() {
             <Link
               key={collection.id}
               href={`/catalogo?colecao=${collection.slug}`}
-              className="group relative flex min-h-48 flex-col justify-end overflow-hidden rounded-xl border border-border bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-6 transition-all hover:border-accent/60"
+              className="group relative flex min-h-48 flex-col justify-end overflow-hidden rounded-xl border border-border/80 bg-gradient-to-br from-zinc-900/80 via-zinc-950/85 to-black/85 p-6 backdrop-blur-[2px] transition-all hover:border-accent/60 hover:shadow-[0_0_28px_-10px_rgba(225,29,72,0.5)]"
             >
-              {collection.bannerImageUrl && (
-                <Image
+              {isSafeRenderableImageUrl(collection.bannerImageUrl) && (
+                <StoreImage
                   src={collection.bannerImageUrl}
                   alt={collection.name}
                   fill
@@ -155,7 +160,7 @@ export default async function HomePage() {
       </section>
 
       {/* Lançamentos / Drops */}
-      <section className="border-t border-border bg-card/30 py-16">
+      <section className="border-t border-border/70 bg-card/40 py-16 backdrop-blur-[2px]">
         <div className="container">
           <div className="flex items-end justify-between gap-4">
             <div>
