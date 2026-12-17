@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowRight, ShoppingBag, Tag, Trash2, Truck } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { CartView, ShippingQuoteOption } from "@core/application/ports/cart.ports";
@@ -12,6 +11,8 @@ import { Button } from "@presentation/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@presentation/components/ui/card";
 import { Input } from "@presentation/components/ui/input";
 import { Label } from "@presentation/components/ui/label";
+import { StoreImage } from "@presentation/components/ui/store-image";
+import { isSafeRenderableImageUrl } from "@presentation/lib/image-url";
 
 interface AppliedCouponState {
   code: string;
@@ -216,12 +217,11 @@ export default function CarrinhoPage() {
                 className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center"
               >
                 <div className="relative h-28 w-24 shrink-0 overflow-hidden rounded-lg bg-zinc-950">
-                  {item.imageUrl ? (
-                    <Image
+                  {isSafeRenderableImageUrl(item.imageUrl) ? (
+                    <StoreImage
                       src={item.imageUrl}
                       alt={item.productName}
                       fill
-                      unoptimized={item.imageUrl.startsWith("/api/")}
                       sizes="96px"
                       className="object-cover"
                     />
