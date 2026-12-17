@@ -3,6 +3,7 @@
 import {
   ExternalLink,
   ImagePlus,
+  Package,
   Palette,
   Pause,
   Pencil,
@@ -23,7 +24,10 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
-import type { AdminProductListItem } from "@core/application/ports/admin.ports";
+import {
+  MAX_IMAGES_PER_COLOR,
+  type AdminProductListItem,
+} from "@core/application/ports/admin.ports";
 import {
   CLOTHING_SIZES,
   type ClothingSizeValue,
@@ -51,7 +55,7 @@ interface DraftImageItem {
   publicId: string;
   url: string;
   altText: string;
-  variantColor: string | null;
+  colorGroupId: string;
   isPrimary: boolean;
 }
 
@@ -63,6 +67,10 @@ const INITIAL_FORM_STATE = {
   description: "",
   priceReais: "149,90",
   comparePriceReais: "",
+  weightGrams: "",
+  widthCm: "",
+  heightCm: "",
+  lengthCm: "",
   status: "ACTIVE" as "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED",
   isDrop: true,
   isFeatured: true,
@@ -73,6 +81,13 @@ function formatCentsForInput(cents: number): string {
   return (cents / 100).toFixed(2).replace(".", ",");
 }
 
+function parseOptionalInt(raw: string): number | undefined {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return undefined;
+  const parsed = Number.parseInt(digits, 10);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
 export default function AdminProdutosPage() {
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const [products, setProducts] = useState<AdminProductListItem[]>([]);
@@ -81,8 +96,8 @@ export default function AdminProdutosPage() {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
+  const [uploadingGroupId, setUploadingGroupId] = useState<string | null>(null);
+  const [draggingGroupId, setDraggingGroupId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,7 +106,6 @@ export default function AdminProdutosPage() {
     createColorGroupDraft("Preto", "#111111", "initial-preto"),
   ]);
   const [draftImages, setDraftImages] = useState<DraftImageItem[]>([]);
-  const [manualImageUrl, setManualImageUrl] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -145,7 +159,6 @@ export default function AdminProdutosPage() {
     setForm(INITIAL_FORM_STATE);
     setColorGroups([createColorGroupDraft("Preto", "#111111")]);
     setDraftImages([]);
-    setManualImageUrl("");
     setError(null);
   }
 
@@ -153,6 +166,9 @@ export default function AdminProdutosPage() {
     setError(null);
     setMessage(null);
     setEditingProduct(product);
+
+    const groupedColors = groupExistingVariantsByColor(product.variants);
+    const defaultGroupId = groupedColors[0]?.id ?? "color-default";
 
     setForm({
       name: product.name,
@@ -164,21 +180,33 @@ export default function AdminProdutosPage() {
       comparePriceReais: product.compareAtPriceCents
         ? formatCentsForInput(product.compareAtPriceCents)
         : "",
+      weightGrams: String(product.weightGrams),
+      widthCm: String(product.widthCm),
+      heightCm: String(product.heightCm),
+      lengthCm: String(product.lengthCm),
       status: product.status,
       isDrop: product.isDrop,
       isFeatured: product.isFeatured,
       skuPrefix: deriveSkuPrefixFromVariants(product.variants, product.slug),
     });
 
-    setColorGroups(groupExistingVariantsByColor(product.variants));
+    setColorGroups(groupedColors);
     setDraftImages(
-      product.images.map((img) => ({
-        publicId: img.publicId,
-        url: img.url,
-        altText: img.altText,
-        variantColor: img.variantColor,
-        isPrimary: img.isPrimary,
-      })),
+      product.images.map((img) => {
+        const matchedGroup = img.variantColor
+          ? groupedColors.find(
+              (g) => g.colorName.trim().toLowerCase() === img.variantColor!.trim().toLowerCase(),
+            )
+          : null;
+
+        return {
+          publicId: img.publicId,
+          url: img.url,
+          altText: img.altText,
+          colorGroupId: matchedGroup?.id ?? defaultGroupId,
+          isPrimary: img.isPrimary,
+        };
+      }),
     );
 
     formCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -199,7 +227,16 @@ export default function AdminProdutosPage() {
   }
 
   function removeColorGroup(groupId: string) {
-    setColorGroups((prev) => (prev.length <= 1 ? prev : prev.filter((g) => g.id !== groupId)));
+    if (colorGroups.length <= 1) return;
+
+    setColorGroups((prev) => prev.filter((g) => g.id !== groupId));
+    setDraftImages((prev) => {
+      const remaining = prev.filter((img) => img.colorGroupId !== groupId);
+      if (remaining.length > 0 && !remaining.some((img) => img.isPrimary) && remaining[0]) {
+        remaining[0] = { ...remaining[0], isPrimary: true };
+      }
+      return remaining;
+    });
   }
 
   function updateColorField(
@@ -226,11 +263,27 @@ export default function AdminProdutosPage() {
     );
   }
 
-  async function uploadMultipleFiles(fileList: FileList | File[]) {
-    const files = Array.from(fileList);
-    if (files.length === 0) return;
+  async function uploadFilesForColorGroup(groupId: string, fileList: FileList | File[]) {
+    const group = colorGroups.find((g) => g.id === groupId);
+    if (!group) return;
 
-    setUploading(true);
+    const currentForColor = draftImages.filter((img) => img.colorGroupId === groupId);
+    const remainingSlots = MAX_IMAGES_PER_COLOR - currentForColor.length;
+
+    if (remainingSlots <= 0) {
+      setError(
+        `A cor "${group.colorName}" já atingiu o limite máximo de ${MAX_IMAGES_PER_COLOR} fotos.`,
+      );
+      return;
+    }
+
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    const files = incoming.slice(0, remainingSlots);
+    const truncated = incoming.length > remainingSlots;
+
+    setUploadingGroupId(groupId);
     setError(null);
     setMessage(null);
 
@@ -278,8 +331,8 @@ export default function AdminProdutosPage() {
             newlyUploaded.push({
               publicId: uploaded.public_id,
               url: uploaded.secure_url,
-              altText: form.name.trim() || file.name.replace(/\.[^.]+$/, ""),
-              variantColor: null,
+              altText: `${form.name.trim() || "Produto"} - ${group.colorName}`,
+              colorGroupId: groupId,
               isPrimary: false,
             });
           }
@@ -309,8 +362,8 @@ export default function AdminProdutosPage() {
           newlyUploaded.push({
             publicId: item.publicId,
             url: item.url,
-            altText: form.name.trim() || item.originalName.replace(/\.[^.]+$/, ""),
-            variantColor: null,
+            altText: `${form.name.trim() || "Produto"} - ${group.colorName}`,
+            colorGroupId: groupId,
             isPrimary: false,
           });
         }
@@ -328,74 +381,45 @@ export default function AdminProdutosPage() {
           return merged;
         });
         setMessage(
-          `${newlyUploaded.length} ${newlyUploaded.length === 1 ? "foto adicionada" : "fotos adicionadas"} com sucesso!`,
+          `${newlyUploaded.length} foto(s) padronizada(s) em 1200×1500px adicionada(s) à cor "${group.colorName}"${
+            truncated ? ` (limitado a ${MAX_IMAGES_PER_COLOR} fotos por cor)` : ""
+          }!`,
         );
       }
     } catch {
       setError("Falha de rede durante o envio das imagens.");
     } finally {
-      setUploading(false);
+      setUploadingGroupId(null);
     }
   }
 
-  function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
+  function handleFileInputChange(groupId: string, event: ChangeEvent<HTMLInputElement>) {
     if (event.target.files) {
-      void uploadMultipleFiles(event.target.files);
+      void uploadFilesForColorGroup(groupId, event.target.files);
       event.target.value = "";
     }
   }
 
-  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+  function handleDrop(groupId: string, event: DragEvent<HTMLLabelElement>) {
     event.preventDefault();
-    setIsDragging(false);
+    setDraggingGroupId(null);
     if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
-      void uploadMultipleFiles(event.dataTransfer.files);
+      void uploadFilesForColorGroup(groupId, event.dataTransfer.files);
     }
   }
 
-  function handleAddManualUrl() {
-    const cleanUrl = manualImageUrl.trim();
-    if (!cleanUrl) return;
-    if (!cleanUrl.startsWith("https://")) {
-      setError("Informe uma URL HTTPS válida para adicionar imagem por link.");
-      return;
-    }
-
-    setError(null);
-    setDraftImages((prev) => [
-      ...prev,
-      {
-        publicId: `url-${Date.now()}-${prev.length}`,
-        url: cleanUrl,
-        altText: form.name.trim() || "Foto do produto",
-        variantColor: null,
-        isPrimary: prev.length === 0,
-      },
-    ]);
-    setManualImageUrl("");
-  }
-
-  function setPrimaryImage(index: number) {
+  function setPrimaryImage(publicId: string) {
     setDraftImages((prev) =>
-      prev.map((img, i) => ({
+      prev.map((img) => ({
         ...img,
-        isPrimary: i === index,
+        isPrimary: img.publicId === publicId,
       })),
     );
   }
 
-  function setImageColor(index: number, colorName: string) {
-    setDraftImages((prev) =>
-      prev.map((img, i) => ({
-        ...img,
-        variantColor: i === index ? colorName || null : img.variantColor,
-      })),
-    );
-  }
-
-  function removeDraftImage(index: number) {
+  function removeDraftImage(publicId: string) {
     setDraftImages((prev) => {
-      const next = prev.filter((_, i) => i !== index);
+      const next = prev.filter((img) => img.publicId !== publicId);
       if (next.length > 0 && !next.some((img) => img.isPrimary) && next[0]) {
         next[0] = { ...next[0], isPrimary: true };
       }
@@ -418,11 +442,18 @@ export default function AdminProdutosPage() {
       return;
     }
 
+    const weightGrams = parseOptionalInt(form.weightGrams);
+    const widthCm = parseOptionalInt(form.widthCm);
+    const heightCm = parseOptionalInt(form.heightCm);
+    const lengthCm = parseOptionalInt(form.lengthCm);
+
+    const groupNameById = new Map(colorGroups.map((g) => [g.id, g.colorName.trim()]));
+
     const mappedImages = draftImages.map((img, idx) => ({
       publicId: img.publicId,
       url: img.url,
       altText: img.altText || form.name,
-      variantColor: img.variantColor,
+      variantColor: groupNameById.get(img.colorGroupId) || null,
       isPrimary: img.isPrimary,
       displayOrder: idx,
     }));
@@ -453,6 +484,10 @@ export default function AdminProdutosPage() {
             description: form.description,
             basePriceCents,
             compareAtPriceCents,
+            ...(weightGrams !== undefined ? { weightGrams } : {}),
+            ...(widthCm !== undefined ? { widthCm } : {}),
+            ...(heightCm !== undefined ? { heightCm } : {}),
+            ...(lengthCm !== undefined ? { lengthCm } : {}),
             status: form.status,
             isDrop: form.isDrop,
             isFeatured: form.isFeatured,
@@ -496,6 +531,10 @@ export default function AdminProdutosPage() {
           description: form.description,
           basePriceCents,
           compareAtPriceCents,
+          ...(weightGrams !== undefined ? { weightGrams } : {}),
+          ...(widthCm !== undefined ? { widthCm } : {}),
+          ...(heightCm !== undefined ? { heightCm } : {}),
+          ...(lengthCm !== undefined ? { lengthCm } : {}),
           status: form.status === "ARCHIVED" ? "PAUSED" : form.status,
           isDrop: form.isDrop,
           isFeatured: form.isFeatured,
@@ -510,7 +549,7 @@ export default function AdminProdutosPage() {
         const colorsCount = colorGroups.length;
         resetFormToCreateMode();
         setMessage(
-          `Produto "${createdName}" publicado com ${colorsCount} cor(es), ${variants.length} variação(ões) e ${mappedImages.length} foto(s)!`,
+          `Produto "${createdName}" publicado com ${colorsCount} cor(es), ${variants.length} variação(ões) e ${mappedImages.length} foto(s) padronizada(s)!`,
         );
         await loadData();
       } else {
@@ -544,11 +583,6 @@ export default function AdminProdutosPage() {
       await loadData();
     }
   }
-
-  const availableColorNames = useMemo(
-    () => colorGroups.map((g) => g.colorName.trim()).filter(Boolean),
-    [colorGroups],
-  );
 
   return (
     <div className="space-y-6">
@@ -688,22 +722,93 @@ export default function AdminProdutosPage() {
                 )}
               </div>
 
-              {/* Cores, Tamanhos e Estoque no mesmo anúncio */}
+              {/* Logística & Frete (Visível SOMENTE para o Admin) */}
+              <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-foreground">
+                      <Package className="h-4 w-4 text-accent" />
+                      Peso &amp; Embalagem para Cálculo de Frete (Opcional)
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Visível somente para o Admin. Informe o peso aproximado de 1 unidade já
+                      embalada para a API de frete (Melhor Envio / Correios). Se vazio, usa padrão
+                      350g (25×5×30 cm).
+                    </p>
+                  </div>
+                  <Badge variant="outline">Apenas Admin</Badge>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="prod-weight">Peso do pacote (gramas)</Label>
+                    <Input
+                      id="prod-weight"
+                      inputMode="numeric"
+                      value={form.weightGrams}
+                      onChange={(e) =>
+                        setForm({ ...form, weightGrams: e.target.value.replace(/\D/g, "") })
+                      }
+                      placeholder="350"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="prod-width">Largura (cm)</Label>
+                    <Input
+                      id="prod-width"
+                      inputMode="numeric"
+                      value={form.widthCm}
+                      onChange={(e) =>
+                        setForm({ ...form, widthCm: e.target.value.replace(/\D/g, "") })
+                      }
+                      placeholder="25"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="prod-height">Altura (cm)</Label>
+                    <Input
+                      id="prod-height"
+                      inputMode="numeric"
+                      value={form.heightCm}
+                      onChange={(e) =>
+                        setForm({ ...form, heightCm: e.target.value.replace(/\D/g, "") })
+                      }
+                      placeholder="5"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="prod-length">Comprimento (cm)</Label>
+                    <Input
+                      id="prod-length"
+                      inputMode="numeric"
+                      value={form.lengthCm}
+                      onChange={(e) =>
+                        setForm({ ...form, lengthCm: e.target.value.replace(/\D/g, "") })
+                      }
+                      placeholder="30"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Cores, Tamanhos, Estoque e até 5 Fotos por Cor */}
               <div className="space-y-4 rounded-xl border border-border bg-background/60 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-foreground">
                       <Palette className="h-4 w-4 text-accent" />
-                      Cores, Tamanhos &amp; Estoque (no mesmo anúncio)
+                      Cores, Tamanhos, Estoque &amp; Fotos por Cor
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Adicione quantas cores a peça tiver e informe o estoque de cada tamanho por
-                      cor.
+                      Adicione quantas cores desejar, defina o estoque de cada tamanho e envie até{" "}
+                      <strong>{MAX_IMAGES_PER_COLOR} fotos por cor</strong> (redimensionamento
+                      automático para o padrão <strong>1200×1500 px</strong>).
                     </p>
                   </div>
                   <Badge variant={inventorySummary.activeVariants > 0 ? "default" : "secondary"}>
                     {inventorySummary.colorsCount} cor(es) • {inventorySummary.activeVariants}{" "}
-                    variação(ões) • {inventorySummary.totalUnits} peça(s)
+                    variação(ões) • {inventorySummary.totalUnits} peça(s) • {draftImages.length}{" "}
+                    foto(s)
                   </Badge>
                 </div>
 
@@ -747,211 +852,198 @@ export default function AdminProdutosPage() {
                   </Button>
                 </div>
 
-                {/* Blocos por cor */}
-                <div className="space-y-3">
-                  {colorGroups.map((group, groupIndex) => (
-                    <div
-                      key={group.id}
-                      className="space-y-3 rounded-xl border border-border bg-card/80 p-3.5"
-                    >
-                      <div className="flex flex-wrap items-end justify-between gap-3">
-                        <div className="flex flex-1 flex-wrap items-end gap-2">
-                          <div className="min-w-[180px] flex-1 space-y-1">
-                            <Label>Cor #{groupIndex + 1}</Label>
-                            <Input
-                              required
-                              value={group.colorName}
-                              onChange={(e) =>
-                                updateColorField(group.id, "colorName", e.target.value)
-                              }
-                              placeholder="Ex: Preto, Off-White, Branco..."
-                            />
-                          </div>
-                          <div className="w-14 space-y-1">
-                            <Label>Hex</Label>
-                            <input
-                              type="color"
-                              aria-label={`Cor hexadecimal ${group.colorName}`}
-                              value={group.colorHex}
-                              onChange={(e) =>
-                                updateColorField(group.id, "colorHex", e.target.value)
-                              }
-                              className="h-10 w-full cursor-pointer rounded-md border border-input bg-background p-1"
-                            />
-                          </div>
-                        </div>
+                {/* Blocos por cor (Grade de tamanhos + Galeria própria de até 5 fotos) */}
+                <div className="space-y-4">
+                  {colorGroups.map((group, groupIndex) => {
+                    const colorPhotos = draftImages.filter((img) => img.colorGroupId === group.id);
+                    const remainingPhotoSlots = MAX_IMAGES_PER_COLOR - colorPhotos.length;
+                    const isUploadingThis = uploadingGroupId === group.id;
+                    const isDraggingThis = draggingGroupId === group.id;
 
-                        {colorGroups.length > 1 && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => removeColorGroup(group.id)}
-                            className="text-muted-foreground hover:text-destructive"
-                          >
-                            <X className="h-4 w-4" />
-                            Remover cor
-                          </Button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-                        {CLOTHING_SIZES.map((size) => {
-                          const qty = Number.parseInt(group.sizeStock[size] || "0", 10);
-                          const active = !Number.isNaN(qty) && qty > 0;
-                          return (
-                            <div
-                              key={`${group.id}-${size}`}
-                              className={`rounded-lg border p-2 transition-colors ${
-                                active ? "border-accent bg-accent/10" : "border-border bg-background"
-                              }`}
-                            >
-                              <label
-                                htmlFor={`size-${group.id}-${size}`}
-                                className="block text-center text-[11px] font-black uppercase tracking-wider text-foreground"
-                              >
-                                {size}
-                              </label>
+                    return (
+                      <div
+                        key={group.id}
+                        className="space-y-4 rounded-xl border border-border bg-card/80 p-4"
+                      >
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                          <div className="flex flex-1 flex-wrap items-end gap-2">
+                            <div className="min-w-[180px] flex-1 space-y-1">
+                              <Label>Cor #{groupIndex + 1}</Label>
                               <Input
-                                id={`size-${group.id}-${size}`}
-                                inputMode="numeric"
-                                placeholder="0"
-                                value={group.sizeStock[size]}
+                                required
+                                value={group.colorName}
                                 onChange={(e) =>
-                                  updateColorSizeQuantity(group.id, size, e.target.value)
+                                  updateColorField(group.id, "colorName", e.target.value)
                                 }
-                                className="mt-1 h-8 text-center text-xs font-bold"
+                                placeholder="Ex: Preto, Off-White, Branco..."
                               />
                             </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Upload Múltiplo de Fotos */}
-              <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-wider text-foreground">
-                      Fotos do Produto (selecione todas de uma só vez)
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Aceita JPG, PNG, WebP ou AVIF até 8 MB. Você pode vincular cada foto a uma cor
-                      ou deixar para todas.
-                    </p>
-                  </div>
-                  <Badge variant="secondary">{draftImages.length} foto(s)</Badge>
-                </div>
-
-                <label
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={() => setIsDragging(false)}
-                  onDrop={handleDrop}
-                  className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors ${
-                    isDragging
-                      ? "border-accent bg-accent/10"
-                      : "border-border hover:border-accent/60 hover:bg-secondary/30"
-                  }`}
-                >
-                  <ImagePlus className="h-7 w-7 text-accent" />
-                  <p className="mt-2 text-xs font-bold uppercase tracking-wider text-foreground">
-                    {uploading
-                      ? "Enviando fotos..."
-                      : "Clique para selecionar várias fotos ou arraste aqui"}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Marque várias fotos juntas no explorador de arquivos (Ctrl / Shift)
-                  </p>
-                  <input
-                    type="file"
-                    multiple
-                    disabled={uploading}
-                    accept="image/png,image/jpeg,image/webp,image/avif"
-                    className="hidden"
-                    onChange={handleFileInputChange}
-                  />
-                </label>
-
-                {draftImages.length > 0 && (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-5">
-                    {draftImages.map((img, idx) => (
-                      <div
-                        key={`${img.publicId}-${idx}`}
-                        className={`group flex flex-col overflow-hidden rounded-lg border bg-zinc-950 ${
-                          img.isPrimary ? "border-accent ring-2 ring-accent/40" : "border-border"
-                        }`}
-                      >
-                        <div className="relative">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={img.url}
-                            alt={img.altText}
-                            className="aspect-[4/5] w-full object-cover"
-                          />
-
-                          <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent p-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setPrimaryImage(idx)}
-                              title="Definir como capa"
-                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                                img.isPrimary
-                                  ? "bg-accent text-accent-foreground"
-                                  : "bg-black/60 text-zinc-200 hover:bg-accent"
-                              }`}
-                            >
-                              <Star className="h-3 w-3" />
-                              {img.isPrimary ? "Capa" : "Capa"}
-                            </button>
-
-                            <button
-                              type="button"
-                              aria-label="Remover foto"
-                              onClick={() => removeDraftImage(idx)}
-                              className="rounded bg-black/70 p-1 text-zinc-200 hover:bg-destructive"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
+                            <div className="w-14 space-y-1">
+                              <Label>Hex</Label>
+                              <input
+                                type="color"
+                                aria-label={`Cor hexadecimal ${group.colorName}`}
+                                value={group.colorHex}
+                                onChange={(e) =>
+                                  updateColorField(group.id, "colorHex", e.target.value)
+                                }
+                                className="h-10 w-full cursor-pointer rounded-md border border-input bg-background p-1"
+                              />
+                            </div>
                           </div>
+
+                          {colorGroups.length > 1 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => removeColorGroup(group.id)}
+                              className="text-muted-foreground hover:text-destructive"
+                            >
+                              <X className="h-4 w-4" />
+                              Remover cor
+                            </Button>
+                          )}
                         </div>
 
-                        {availableColorNames.length > 1 && (
-                          <div className="border-t border-border bg-card p-1.5">
-                            <select
-                              aria-label="Cor da foto"
-                              value={img.variantColor ?? ""}
-                              onChange={(e) => setImageColor(idx, e.target.value)}
-                              className="h-7 w-full rounded border border-input bg-background px-1.5 text-[11px] text-foreground"
-                            >
-                              <option value="">Todas as cores</option>
-                              {availableColorNames.map((colorName) => (
-                                <option key={colorName} value={colorName}>
-                                  Cor: {colorName}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                        {/* Grade de tamanhos dessa cor */}
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+                          {CLOTHING_SIZES.map((size) => {
+                            const qty = Number.parseInt(group.sizeStock[size] || "0", 10);
+                            const active = !Number.isNaN(qty) && qty > 0;
+                            return (
+                              <div
+                                key={`${group.id}-${size}`}
+                                className={`rounded-lg border p-2 transition-colors ${
+                                  active
+                                    ? "border-accent bg-accent/10"
+                                    : "border-border bg-background"
+                                }`}
+                              >
+                                <label
+                                  htmlFor={`size-${group.id}-${size}`}
+                                  className="block text-center text-[11px] font-black uppercase tracking-wider text-foreground"
+                                >
+                                  {size}
+                                </label>
+                                <Input
+                                  id={`size-${group.id}-${size}`}
+                                  inputMode="numeric"
+                                  placeholder="0"
+                                  value={group.sizeStock[size]}
+                                  onChange={(e) =>
+                                    updateColorSizeQuantity(group.id, size, e.target.value)
+                                  }
+                                  className="mt-1 h-8 text-center text-xs font-bold"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
 
-                <div className="flex gap-2">
-                  <Input
-                    value={manualImageUrl}
-                    onChange={(e) => setManualImageUrl(e.target.value)}
-                    placeholder="Ou cole uma URL HTTPS externa (opcional)"
-                  />
-                  <Button type="button" variant="secondary" onClick={handleAddManualUrl}>
-                    Adicionar URL
-                  </Button>
+                        {/* Galeria de até 5 fotos dessa cor */}
+                        <div className="space-y-2.5 border-t border-border/70 pt-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                              Fotos da cor{" "}
+                              <strong className="text-foreground">
+                                {group.colorName || `#${groupIndex + 1}`}
+                              </strong>{" "}
+                              (padrão automático 1200×1500px WebP)
+                            </p>
+                            <Badge
+                              variant={
+                                colorPhotos.length >= MAX_IMAGES_PER_COLOR ? "default" : "secondary"
+                              }
+                            >
+                              {colorPhotos.length}/{MAX_IMAGES_PER_COLOR} fotos
+                            </Badge>
+                          </div>
+
+                          {remainingPhotoSlots > 0 && (
+                            <label
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setDraggingGroupId(group.id);
+                              }}
+                              onDragLeave={() => setDraggingGroupId(null)}
+                              onDrop={(e) => handleDrop(group.id, e)}
+                              className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-4 text-center transition-colors ${
+                                isDraggingThis
+                                  ? "border-accent bg-accent/10"
+                                  : "border-border hover:border-accent/60 hover:bg-secondary/30"
+                              }`}
+                            >
+                              <ImagePlus className="h-5 w-5 text-accent" />
+                              <p className="mt-1.5 text-xs font-bold uppercase tracking-wider text-foreground">
+                                {isUploadingThis
+                                  ? "Redimensionando para 1200×1500px..."
+                                  : `Selecionar até ${remainingPhotoSlots} foto(s) da cor ${group.colorName || `#${groupIndex + 1}`}`}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                Selecione todas de uma só vez (Ctrl / Shift) ou arraste aqui
+                              </p>
+                              <input
+                                type="file"
+                                multiple
+                                disabled={Boolean(uploadingGroupId)}
+                                accept="image/png,image/jpeg,image/webp,image/avif"
+                                className="hidden"
+                                onChange={(e) => handleFileInputChange(group.id, e)}
+                              />
+                            </label>
+                          )}
+
+                          {colorPhotos.length > 0 && (
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                              {colorPhotos.map((img) => (
+                                <div
+                                  key={img.publicId}
+                                  className={`relative overflow-hidden rounded-lg border bg-zinc-950 ${
+                                    img.isPrimary
+                                      ? "border-accent ring-2 ring-accent/40"
+                                      : "border-border"
+                                  }`}
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={img.url}
+                                    alt={img.altText}
+                                    className="aspect-[4/5] w-full object-cover"
+                                  />
+
+                                  <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent p-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setPrimaryImage(img.publicId)}
+                                      title="Definir como capa principal da vitrine"
+                                      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                        img.isPrimary
+                                          ? "bg-accent text-accent-foreground"
+                                          : "bg-black/60 text-zinc-200 hover:bg-accent"
+                                      }`}
+                                    >
+                                      <Star className="h-3 w-3" />
+                                      Capa
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      aria-label="Remover foto"
+                                      onClick={() => removeDraftImage(img.publicId)}
+                                      className="rounded bg-black/70 p-1 text-zinc-200 hover:bg-destructive"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -977,7 +1069,7 @@ export default function AdminProdutosPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" size="lg" disabled={submitting || uploading}>
+                <Button type="submit" size="lg" disabled={submitting || Boolean(uploadingGroupId)}>
                   {submitting
                     ? "Salvando..."
                     : editingProduct
@@ -1037,6 +1129,7 @@ export default function AdminProdutosPage() {
                         {product.collectionName && (
                           <Badge variant="outline">{product.collectionName}</Badge>
                         )}
+                        <Badge variant="outline">{product.weightGrams}g</Badge>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {Money.fromCents(product.basePriceCents).formatBRL()} •{" "}

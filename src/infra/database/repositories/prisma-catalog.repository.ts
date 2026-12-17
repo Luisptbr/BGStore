@@ -125,7 +125,11 @@ export class PrismaCatalogRepository implements ICatalogRepository {
         isDrop: product.isDrop,
         isFeatured: product.isFeatured,
         primaryImageUrl: primaryImage
-          ? buildOptimizedCloudinaryUrl(primaryImage.url, { width: 800 })
+          ? buildOptimizedCloudinaryUrl(primaryImage.url, {
+              width: 800,
+              height: 1000,
+              padToStandardRatio: true,
+            })
           : null,
         primaryImageAlt: primaryImage?.altText ?? product.name,
         availableSizes: Array.from(availableSizesSet),
@@ -191,7 +195,12 @@ export class PrismaCatalogRepository implements ICatalogRepository {
 
     const images = product.images.map((image) => ({
       id: image.id,
-      url: buildOptimizedCloudinaryUrl(image.url, { width: 1600, quality: "auto:best" }),
+      url: buildOptimizedCloudinaryUrl(image.url, {
+        width: 1200,
+        height: 1500,
+        padToStandardRatio: true,
+        quality: "auto:best",
+      }),
       altText: image.altText,
       blurDataUrl: image.blurDataUrl,
       variantColor: image.variantColor,
@@ -213,7 +222,6 @@ export class PrismaCatalogRepository implements ICatalogRepository {
       description: product.description,
       artistName: product.artistName,
       fabricComposition: product.fabricComposition,
-      weightGrams: product.weightGrams,
       collectionName: product.collection?.name ?? null,
       collectionSlug: product.collection?.slug ?? null,
       basePriceCents: product.basePriceCents,

@@ -42,6 +42,8 @@ export interface AdminImageInput {
   displayOrder?: number;
 }
 
+export const MAX_IMAGES_PER_COLOR = 5;
+
 export interface AdminCreateProductInput {
   name: string;
   slug?: string;
@@ -53,6 +55,9 @@ export interface AdminCreateProductInput {
   basePriceCents: number;
   compareAtPriceCents?: number | null;
   weightGrams?: number;
+  widthCm?: number;
+  heightCm?: number;
+  lengthCm?: number;
   status?: "DRAFT" | "ACTIVE" | "PAUSED";
   isDrop?: boolean;
   isFeatured?: boolean;
@@ -69,6 +74,10 @@ export interface AdminUpdateProductInput {
   collectionId?: string | null;
   basePriceCents?: number;
   compareAtPriceCents?: number | null;
+  weightGrams?: number;
+  widthCm?: number;
+  heightCm?: number;
+  lengthCm?: number;
   status?: "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
   isDrop?: boolean;
   isFeatured?: boolean;
@@ -89,6 +98,10 @@ export interface AdminProductListItem {
   artistName: string | null;
   fabricComposition: string | null;
   collectionId: string | null;
+  weightGrams: number;
+  widthCm: number;
+  heightCm: number;
+  lengthCm: number;
   status: "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
   basePriceCents: number;
   compareAtPriceCents: number | null;

@@ -63,7 +63,6 @@ describe("Catálogo Streetwear — Regras de Domínio e Filtros", () => {
       description: "Algodão pesado 240g/m²",
       artistName: 'Luis "BG"',
       fabricComposition: "100% Algodão",
-      weightGrams: 380,
       collectionName: "Anime",
       collectionSlug: "anime",
       basePriceCents: 19990,
