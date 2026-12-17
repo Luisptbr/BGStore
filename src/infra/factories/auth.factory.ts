@@ -11,7 +11,6 @@ import { RefreshSessionUseCase } from "@core/application/use-cases/auth/refresh-
 import { RegisterUserUseCase } from "@core/application/use-cases/auth/register-user.use-case";
 import { ResendVerificationUseCase } from "@core/application/use-cases/auth/resend-verification.use-case";
 import { VerifyEmailUseCase } from "@core/application/use-cases/auth/verify-email.use-case";
-import { getRedisClient } from "@infra/cache/redis";
 import { getServerEnv } from "@infra/config/env";
 import { prisma } from "@infra/database/prisma";
 import {
@@ -21,8 +20,8 @@ import {
   PrismaVerificationTokenRepository,
 } from "@infra/database/repositories/prisma-auth.repositories";
 import { createEmailProvider } from "@infra/email/email-provider";
+import { createRateLimiter } from "@infra/factories/rate-limiter.factory";
 import { Argon2PasswordHasher } from "@infra/security/password-hasher";
-import { RedisRateLimiter } from "@infra/security/rate-limiter";
 import { CryptoTokenService } from "@infra/security/token-service";
 import { CloudflareTurnstileVerifier } from "@infra/security/turnstile-verifier";
 
@@ -42,7 +41,7 @@ export function createAuthUseCases() {
 
   const passwordHasher = new Argon2PasswordHasher();
   const tokenService = new CryptoTokenService(env.JWT_ACCESS_SECRET);
-  const rateLimiter = new RedisRateLimiter(getRedisClient());
+  const rateLimiter = createRateLimiter();
   const turnstileVerifier = new CloudflareTurnstileVerifier(env.TURNSTILE_SECRET_KEY);
   const emailProvider = createEmailProvider();
 

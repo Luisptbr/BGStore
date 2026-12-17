@@ -50,6 +50,62 @@ export default function AdminVitrinePage() {
     setMessage(null);
 
     try {
+      const signRes = await fetch("/api/v1/admin/uploads/sign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folder: "chatuba/banners" }),
+      });
+
+      const signJson = (await signRes.json()) as {
+        upload?: {
+          uploadUrl: string;
+          apiKey: string;
+          timestamp: number;
+          folder: string;
+          signature: string;
+          allowedFormats: string;
+        };
+        error?: { code?: string; message?: string };
+      };
+
+      if (signRes.ok && signJson.upload) {
+        const cloudForm = new FormData();
+        cloudForm.append("file", file);
+        cloudForm.append("api_key", signJson.upload.apiKey);
+        cloudForm.append("timestamp", String(signJson.upload.timestamp));
+        cloudForm.append("folder", signJson.upload.folder);
+        cloudForm.append("allowed_formats", signJson.upload.allowedFormats);
+        cloudForm.append("signature", signJson.upload.signature);
+
+        const cloudRes = await fetch(signJson.upload.uploadUrl, {
+          method: "POST",
+          body: cloudForm,
+        });
+        const cloudData = (await cloudRes.json()) as {
+          secure_url?: string;
+          public_id?: string;
+          error?: { message?: string };
+        };
+
+        if (!cloudRes.ok || !cloudData.secure_url || !cloudData.public_id) {
+          setError(cloudData.error?.message ?? "Não foi possível enviar o banner ao Cloudinary.");
+          return;
+        }
+
+        setForm((prev) => ({
+          ...prev,
+          imageUrl: cloudData.secure_url ?? "",
+          imagePublicId: cloudData.public_id ?? "",
+        }));
+        setMessage("Banner enviado com sucesso ao Cloudinary!");
+        return;
+      }
+
+      if (signJson.error?.code !== "STORAGE_NOT_CONFIGURED") {
+        setError(signJson.error?.message ?? "Não foi possível iniciar o upload do banner.");
+        return;
+      }
+
       const body = new FormData();
       body.append("target", "banners");
       body.append("files", file);

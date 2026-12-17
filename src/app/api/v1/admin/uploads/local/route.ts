@@ -47,6 +47,14 @@ export async function POST(request: NextRequest) {
       checkDatabase: true,
     });
 
+    if (process.env.VERCEL === "1") {
+      throw new DomainError(
+        "Em produção na Vercel o disco é efêmero. Configure CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY e CLOUDINARY_API_SECRET nas variáveis de ambiente para enviar imagens.",
+        "STORAGE_NOT_CONFIGURED",
+        503,
+      );
+    }
+
     const formData = await request.formData();
     const target = formData.get("target") === "banners" ? "banners" : "products";
     const rawFiles = formData.getAll("files");

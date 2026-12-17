@@ -5,9 +5,13 @@
   "description": "Chatuba Store — E-commerce Streetwear com Clean Architecture, segurança avançada e Docker no WSL Ubuntu",
   "author": "Luis \"BG\"",
   "license": "UNLICENSED",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "next dev --turbopack",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

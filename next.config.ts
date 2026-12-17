@@ -32,7 +32,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  output: process.env.VERCEL ? undefined : "standalone",
+  serverExternalPackages: ["argon2", "sharp"],
   poweredByHeader: false,
   reactStrictMode: true,
   images: {
