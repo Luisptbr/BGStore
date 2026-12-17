@@ -5,7 +5,6 @@ import {
 } from "@core/application/use-cases/checkout/process-payment-webhook.use-case";
 import { ValidateCouponUseCase } from "@core/application/use-cases/coupons/validate-coupon.use-case";
 import { CalculateShippingUseCase } from "@core/application/use-cases/shipping/calculate-shipping.use-case";
-import { getRedisClient } from "@infra/cache/redis";
 import { getServerEnv } from "@infra/config/env";
 import { prisma } from "@infra/database/prisma";
 import {
@@ -21,8 +20,8 @@ import {
   PrismaOrderRepository,
   PrismaWebhookEventRepository,
 } from "@infra/database/repositories/prisma-checkout.repositories";
+import { createRateLimiter } from "@infra/factories/rate-limiter.factory";
 import { MercadoPagoPaymentGateway } from "@infra/payment/mercadopago.gateway";
-import { RedisRateLimiter } from "@infra/security/rate-limiter";
 import { CloudflareTurnstileVerifier } from "@infra/security/turnstile-verifier";
 import { MelhorEnvioShippingProvider } from "@infra/shipping/melhor-envio.provider";
 
@@ -43,7 +42,7 @@ export function createCheckoutServices() {
   const webhookRepo = new PrismaWebhookEventRepository(prisma);
   const auditLogRepo = new PrismaAuditLogRepository(prisma);
 
-  const rateLimiter = new RedisRateLimiter(getRedisClient());
+  const rateLimiter = createRateLimiter();
   const turnstileVerifier = new CloudflareTurnstileVerifier(env.TURNSTILE_SECRET_KEY);
 
   const shippingProvider = new MelhorEnvioShippingProvider({

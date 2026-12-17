@@ -2,15 +2,29 @@ import { z } from "zod";
 
 /**
  * Validação centralizada das variáveis de ambiente com Zod (Fail-Fast).
+ * Suporta automaticamente `VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL` em deploys serverless.
  * Desenvolvedor: Luis "BG"
  */
+function resolveDefaultAppUrl(): string {
+  const raw =
+    process.env.APP_URL?.trim() ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    process.env.VERCEL_URL?.trim();
+
+  if (!raw) {
+    return "http://localhost:3000";
+  }
+
+  return raw.startsWith("http://") || raw.startsWith("https://") ? raw : `https://${raw}`;
+}
+
 const serverEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  APP_URL: z.string().url().default("http://localhost:3000"),
+  APP_URL: z.string().url(),
   APP_NAME: z.string().min(1).default("Chatuba Store"),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL é obrigatória."),
-  REDIS_URL: z.string().min(1).default("redis://localhost:6379"),
+  REDIS_URL: z.string().optional().default(""),
 
   JWT_ACCESS_SECRET: z
     .string()
@@ -27,6 +41,7 @@ const serverEnvSchema = z.object({
     .string()
     .min(16)
     .default("dev-cron-secret-trocar-em-producao"),
+  CRON_SECRET: z.string().optional().default(""),
 
   TURNSTILE_SECRET_KEY: z.string().min(1).default("1x0000000000000000000000000000000AA"),
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().min(1).default("1x00000000000000000000AA"),
@@ -47,7 +62,10 @@ export function getServerEnv(): ServerEnv {
     return cachedEnv;
   }
 
-  const parsed = serverEnvSchema.safeParse(process.env);
+  const parsed = serverEnvSchema.safeParse({
+    ...process.env,
+    APP_URL: resolveDefaultAppUrl(),
+  });
 
   if (!parsed.success) {
     const missingFields = parsed.error.issues
